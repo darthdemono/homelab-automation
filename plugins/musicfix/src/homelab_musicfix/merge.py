@@ -363,6 +363,55 @@ def _plan_album_covers(down_sidecars, claimed, by_dir, music_root, actions, stat
                 actions.append({"kind": "move-in-sidecar", "src": sc["path"], "dst": dst, "matched_by": "album-cover"})
                 stats["album-covers"] += 1
             break  # one cover per album folder; anything else stays a sidecar
+    _prefer_generic_cover(down_sidecars, claimed, by_dir, music_root, actions, stats)
+
+
+def _prefer_generic_cover(down_sidecars, claimed, by_dir, music_root, actions, stats):
+    """In a single-track folder a generically named cover beats the track's own image (owner's rule, 09-12-2026).
+
+    A cover.jpg / folder.jpg is the universal image; the "<track>.jpg" beside the audio is the same art re-cropped
+    or a tagger's copy. The cover becomes folder.jpg and the track image goes to quarantine. Only a generic stem
+    counts (never an album-named image: with one track the album and the title are often the same string), and an
+    existing folder image in the library always wins, so nothing already filed is displaced.
+    """
+    for d, tracks in sorted(by_dir.items()):
+        if len(tracks) != 1 or not tracks[0].get("_target"):
+            continue
+        album_dir = os.path.dirname(tracks[0]["_target"])
+        if any(os.path.exists(os.path.join(music_root, f"{album_dir}/folder{e}")) for e in IMAGE_EXTS):
+            continue
+        covers = [
+            sc
+            for sc in sorted(down_sidecars, key=lambda x: x["path"])
+            if sc["path"] not in claimed
+            and os.path.dirname(sc["path"]) == d
+            and sc["ext"] in IMAGE_EXTS
+            and norm(os.path.splitext(os.path.basename(sc["path"]))[0]) in _COVER_STEMS
+        ]
+        if not covers:
+            continue
+        cover = covers[0]
+        tstem = os.path.splitext(tracks[0]["_target"])[0]
+        lost = 0
+        for a in actions:
+            if (
+                a["kind"] == "move-in-sidecar"
+                and os.path.dirname(a["src"]) == d
+                and os.path.splitext(a["dst"])[0] == tstem
+                and os.path.splitext(a["dst"])[1].lower() in IMAGE_EXTS
+            ):
+                src = a["src"]
+                a.clear()
+                a.update(
+                    {"kind": "quarantine-loser", "src": src, "reason": "track image; the album cover is preferred"}
+                )
+                lost += 1
+        claimed.add(cover["path"])
+        dst = f"{album_dir}/folder{cover['ext']}"
+        actions.append({"kind": "move-in-sidecar", "src": cover["path"], "dst": dst, "matched_by": "album-cover"})
+        stats["album-covers"] += 1
+        stats["sidecars"] -= lost
+        stats["album-cover-losers"] += lost
 
 
 def _plan_sidecars(rec, down_sidecars, target, actions, stats, claimed, used_ext, *, replace=False, quarantine=False):
