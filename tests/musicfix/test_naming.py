@@ -982,6 +982,34 @@ check("a track's own art is left to the track", _acts, [])
 _acts, _ = _cover_case(["A - One-X"], ["One-X"])
 check("single-track directories are left alone", _acts, [])
 
+# A generically named cover beats the track's own image in a single-track folder
+# (owner's rule, 09-12-2026): the cover becomes folder.jpg, the track image is quarantined.
+_trk = {"path": "AA/S/AA - S.flac", "_target": "AA/S/AA - S.flac", "canon": {"album": "S"}}
+_acts = [{"kind": "move-in-sidecar", "src": "AA/S/AA - S.jpg", "dst": "AA/S/AA - S.jpg"}]
+_scs = [{"path": "AA/S/cover.jpg", "ext": ".jpg"}]
+_claimed, _stats = {"AA/S/AA - S.jpg"}, collections.defaultdict(int)
+_stats["sidecars"] = 1
+_pac(_scs, _claimed, {"AA/S": [_trk]}, "/nonexistent", _acts, _stats)
+check("the cover becomes folder.jpg", [a["dst"] for a in _acts if a["kind"] == "move-in-sidecar"], ["AA/S/folder.jpg"])
+check(
+    "the track image is quarantined",
+    [(a["kind"], a["src"]) for a in _acts if a["kind"] == "quarantine-loser"],
+    [("quarantine-loser", "AA/S/AA - S.jpg")],
+)
+check("sidecar counts follow", (_stats["sidecars"], _stats["album-covers"], _stats["album-cover-losers"]), (0, 1, 1))
+
+# An album-named image is not generic: with one track it is left to the track.
+_acts = [{"kind": "move-in-sidecar", "src": "AA/S/AA - S.jpg", "dst": "AA/S/AA - S.jpg"}]
+_pac(
+    [{"path": "AA/S/S.jpg", "ext": ".jpg"}],
+    {"AA/S/AA - S.jpg"},
+    {"AA/S": [_trk]},
+    "/nonexistent",
+    _acts,
+    collections.defaultdict(int),
+)
+check("an album-named image does not displace the track image", [a["kind"] for a in _acts], ["move-in-sidecar"])
+
 # --- a romanised guest is the sort spelling of a credited artist -----------
 # ARTISTSORT is written from ARTIST, so every name in it belongs to someone the
 # file already credits. "Bad Apple!! feat. nomico" beside ARTIST="まらしぃ feat.
