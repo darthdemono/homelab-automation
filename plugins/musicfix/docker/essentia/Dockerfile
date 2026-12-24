@@ -9,16 +9,17 @@
 # key, chords, loudness, dynamic-complexity, tuning, spectral, onset-rate, ...)
 # AND the TensorFlow inference algorithms used for the model zoo (genre, mood,
 # danceability, instrument, arousal/valence, approachability, ...).
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
 # ffmpeg: MonoLoader/AudioLoader decode through it for the odd container.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# TensorFlow is pulled in by essentia-tensorflow. Pin numpy<2 — the essentia
-# wheels were built against the 1.x ABI and segfault on numpy 2.
-RUN pip install --no-cache-dir "numpy<2" essentia-tensorflow mutagen
+# TensorFlow is pulled in by essentia-tensorflow. numpy stays below 2 in
+# requirements.in: the essentia wheels were built against the 1.x ABI and segfault on 2.
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
 WORKDIR /work
 COPY extract.py models.json /opt/musicfix-essentia/
