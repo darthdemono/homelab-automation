@@ -7,12 +7,15 @@
 #
 # Decode is via ffmpeg to raw PCM; the spectral -> RGB mapping is numpy. A
 # worklist runner keeps one container alive for the whole 11k-file job.
-FROM python:3.11-slim
+FROM python:3.11-slim@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir "numpy<2"
+    && rm -rf /var/lib/apt/lists/*
+
+# Regenerate with: uv pip compile --generate-hashes --python-version 3.11 requirements.in
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
 COPY run.py /opt/run.py
 ENTRYPOINT ["python3", "/opt/run.py"]
